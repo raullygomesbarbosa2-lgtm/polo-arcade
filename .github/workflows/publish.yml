@@ -15,21 +15,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Extrair projeto enviado
+        run: python3 -c "import zipfile; zipfile.ZipFile('source-project.zip').extractall('app')"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-audit --no-fund
-      - name: Compilar site para GitHub Pages
-        run: BUILD_BASE="/${GITHUB_REPOSITORY#*/}/" npm run build
+      - name: Instalar dependências e compilar site
+        working-directory: app
+        run: |
+          npm install --no-audit --no-fund
+          BUILD_BASE="/${GITHUB_REPOSITORY#*/}/" npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: app/dist
       - uses: actions/deploy-pages@v4
-        id: deployment
   android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Extrair projeto enviado
+        run: python3 -c "import zipfile; zipfile.ZipFile('source-project.zip').extractall('app')"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -38,19 +43,19 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
-      - run: npm install --no-audit --no-fund
-      - name: Compilar recursos locais do APK
-        run: BUILD_BASE=/ npm run build
-      - name: Criar projeto Android e sincronizar
+      - name: Instalar Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Compilar APK
+        working-directory: app
         run: |
+          npm install --no-audit --no-fund
+          BUILD_BASE=/ npm run build
           npx cap add android
           npx cap sync android
-      - name: Compilar APK instalável
-        run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../Polo-Arcade.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/Polo-Arcade.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: Polo-Arcade-APK
@@ -61,7 +66,7 @@ jobs:
         with:
           tag_name: apk-${{ github.run_number }}
           name: Polo Arcade — build ${{ github.run_number }}
-          body: APK compilado automaticamente a partir do projeto. A compilação não equivale a teste em aparelho.
+          body: APK compilado automaticamente. Compilar não significa que foi testado em aparelho.
           files: Polo-Arcade.apk
           make_latest: true
         env:
