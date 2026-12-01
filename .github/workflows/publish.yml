@@ -1,0 +1,68 @@
+name: Publicar site e APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: polo-arcade-publish
+  cancel-in-progress: false
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Compilar site para GitHub Pages
+        run: BUILD_BASE="/${GITHUB_REPOSITORY#*/}/" npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - uses: actions/deploy-pages@v4
+        id: deployment
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: npm install --no-audit --no-fund
+      - name: Compilar recursos locais do APK
+        run: BUILD_BASE=/ npm run build
+      - name: Criar projeto Android e sincronizar
+        run: |
+          npx cap add android
+          npx cap sync android
+      - name: Compilar APK instalável
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../Polo-Arcade.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Polo-Arcade-APK
+          path: Polo-Arcade.apk
+          if-no-files-found: error
+      - name: Publicar APK para baixar
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: Polo Arcade — build ${{ github.run_number }}
+          body: APK compilado automaticamente a partir do projeto. A compilação não equivale a teste em aparelho.
+          files: Polo-Arcade.apk
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
